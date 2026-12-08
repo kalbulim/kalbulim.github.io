@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>로직 헌터 관리</title>
+<link rel="icon" href="../img/favicon.png">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .wrap { max-width: 1040px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0; }
+  .tabs button { background: var(--panel); color: var(--sub); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  .tabs button.on { background: var(--lime); color: #1a1426; border-color: var(--lime); font-weight: 700; }
+  button.b, .b { background: #3a3058; color: var(--text); border: 0; border-radius: 10px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  button.b:hover { filter: brightness(1.15); }
+  button.go { background: var(--lime); color: #1a1426; font-weight: 700; }
+  button.warn { background: #7a2a3a; }
+  button:disabled { opacity: .45; cursor: default; }
+  input, select, textarea { background: #0d0a15; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 14px; }
+  textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 1.15; }
+  label { color: var(--sub); font-size: 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 12px 0; overflow-x: auto; }
+  .box h3 { margin: 0 0 8px; font-size: 16px; color: var(--lime); }
+  .muted { color: var(--dim); font-size: 13px; }
+  .ok { color: var(--lime); } .bad { color: #ff8a8a; }
+  #msg { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #2e2446; border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; display: none; z-index: 20; max-width: 90vw; }
+  .plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .pz { background: #0d0a15; border: 1px solid var(--line); border-radius: 12px; padding: 8px; cursor: pointer; font-size: 13px; }
+  .pz:hover { border-color: var(--lime); }
+  .pz canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; background: #f3e6c8; border-radius: 6px; }
+  .pz .t { display: flex; justify-content: space-between; gap: 4px; margin-top: 4px; }
+  .pz.hid { opacity: .5; }
+  .rw input { width: 80px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #3a3058; color: var(--sub); }
+  .ed { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+  @media (max-width: 760px) { .ed { grid-template-columns: 1fr; } }
+  #grid { width: 100%; max-width: 560px; aspect-ratio: 1; touch-action: none; cursor: crosshair; background: #f3e6c8; border-radius: 8px; }
+  table.u td, table.u th { font-size: 13px; }
+  table.u tr.sel td { background: #2e2446; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <img src="../img/icon.png" alt="">
+  <b>로직 헌터 관리</b>
+  <nav><span id="who" class="muted"></span> <a href="#" id="logout" hidden>로그아웃</a></nav>
+</div></header>
+
+<main class="wrap">
+  <section id="login" class="box" hidden>
+    <h3>관리자 로그인</h3>
+    <p class="muted">· 관리자로 등록한 구글 계정으로 로그인해요<br>· 이 페이지는 누구나 열 수 있지만, 관리 기능은 서버가 관리자인지 확인한 뒤에만 돼요</p>
+    <button class="b go" id="gl">구글로 로그인</button>
+  </section>
+
+  <section id="notadmin" class="box" hidden>
+    <h3>관리자가 아니에요</h3>
+    <p>이 계정을 관리자로 등록하려면 Supabase <b>SQL Editor</b> 에서 한 번 실행하세요.</p>
+    <textarea id="addsql" rows="2" readonly></textarea>
+    <div class="row"><button class="b" id="recheck">등록했어요 · 다시 확인</button></div>
+  </section>
+
+  <div id="app" hidden>
+    <div class="tabs" id="tabs">
+      <button data-t="ak" class="on">아카식 레코드</button>
+      <button data-t="cfg">점검 · 버전</button>
+      <button data-t="user">유저</button>
+      <button data-t="mail">우편 보내기</button>
+      <button data-t="cp">쿠폰</button>
+      <button data-t="ev">이벤트</button>
+      <button data-t="dy">오늘의 퍼즐</button>
+      <button data-t="nt">공지</button>
+      <button data-t="rr">랭킹 보상</button>
+      <button data-t="wb">월드 보스</button>
+    </div>
+
+    <!-- ───────── 아카식 레코드 ───────── -->
+    <section data-p="ak">
+      <div class="box">
+        <h3>배포 상태</h3>
+        <div id="akstate" class="muted">불러오는 중…</div>
+        <div class="row">
+          <button class="b" id="aknew">+ 새 퍼즐</button>
+          <button class="b" id="akgen">+ 자동 생성</button>
+          <button class="b" id="akhide">기본 퍼즐 숨기기</button>
+          <span style="flex:1"></span>
+          <button class="b" id="aksave">작성 중 저장</button>
+          <button class="b go" id="akpub">배포</button>
+        </div>
+        <p class="muted">· 기본 퍼즐 1~<span id="basemax">70</span>번은 앱에 들어 있어요. 같은 id 로 올리면 그 퍼즐이 바뀌고, 숨기면 게임에서 빠져요<br>
+        · 퍼즐은 지울 수 없어요 (해독 기록이 id 로 저장됨) → 숨기기만<br>
+        · 배포하면 게임은 다음에 켤 때 받아요. 답이 하나가 아닌 퍼즐은 배포가 막혀요</p>
+      </div>
+      <div id="akedit" class="box" hidden>
+        <h3 id="edtitle">퍼즐 편집</h3>
+        <div class="ed">
+          <div>
+            <canvas id="grid" width="560" height="560"></canvas>
+            <p class="muted">· 칸을 누르거나 끌어서 칠하기·지우기</p>
+          </div>
+          <div>
+            <div class="row"><label>id</label><input id="eid" type="number" style="width:90px"><label>크기</label>
+              <select id="esz"><option>5</option><option>10</option><option>15</option><option>20</option><option>25</option><option>30</option></select></div>
+            <div class="row"><label>이름</label><input id="ename" style="flex:1" maxlength="30"></div>
+            <div class="row"><label><input type="checkbox" id="ehid"> 숨기기</label></div>
+            <div class="row"><label>공개일</label><input type="date" id="efrom"><span class="muted">비우면 바로</span></div>
+            <div id="echeck" class="box" style="margin:8px 0"></div>
+            <label>줄 (# 칠함 · . 빈칸)</label>
+            <textarea id="erows" rows="10" spellcheck="false"></textarea>
+            <div class="row">
+              <button class="b" id="eclear">비우기</button>
+              <button class="b" id="erand">무작위</button>
+              <span style="flex:1"></span>
+              <button class="b" id="ecancel">취소</button>
+              <button class="b go" id="eok">목록에 넣기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="box"><h3>퍼즐 목록 (서버에서 바꾸는 것만)</h3><div id="aklist" class="plist"></div></div>
+      <div class="box"><h3>배포 기록</h3><div id="akhist" class="muted"></div></div>
+    </section>
+
+    <!-- ───────── 점검 · 버전 ───────── -->
+    <section data-p="cfg" hidden>
+      <div class="box">
+        <h3>점검</h3>
+        <div class="row"><label><input type="checkbox" id="cmaint"> 점검 중 (켤 때 「점검 중」 화면)</label></div>
+        <div class="row"><label>안내</label><input id="cmsg" style="flex:1" placeholder="예: 새 퍼즐 추가 점검이에요"></div>
+        <div class="row"><label>끝나는 시각</label><input id="cuntil" placeholder="예: 12월 10일 오후 3시"></div>
+        <div class="row"><label><input type="checkbox" id="coff"> 「오프라인으로 하기」 허용 (서버 없이 게임 진행)</label></div>
+      </div>
+      <div class="box">
+        <h3>버전</h3>
+        <div class="row"><label>최소 버전</label><input id="cmin" placeholder="0.1.0"><span class="muted">이보다 낮으면 「업데이트」 화면 (못 들어감)</span></div>
+        <div class="row"><label>최신 버전</label><input id="clatest" placeholder="0.1.0"><span class="muted">이보다 낮으면 켤 때 알림만</span></div>
+        <div class="row"><label>구글 플레이</label><input id="cand" style="flex:1" placeholder="https://play.google.com/store/apps/details?id=…"></div>
+        <div class="row"><label>앱 스토어</label><input id="cios" style="flex:1" placeholder="https://apps.apple.com/app/id…"></div>
+      </div>
+      <div class="row"><span id="cstate" class="muted"></span><span style="flex:1"></span><button class="b go" id="cpub">배포</button></div>
+      <p class="muted">· 인터넷이 끊긴 사람은 설정을 못 받으니 막히지 않고 그냥 게임을 해요<br>· 최소 버전은 크게 고장 난 버전을 막을 때만 올려 주세요</p>
+    </section>
+
+    <!-- ───────── 유저 ───────── -->
+    <section data-p="user" hidden>
+      <div class="box">
+        <div class="row"><input id="uq" style="flex:1" placeholder="이름 · 이름#번호 · 계정 번호"><button class="b go" id="ufind">찾기</button></div>
+        <table class="u" id="ulist"></table>
+      </div>
+      <div class="box" id="udetail" hidden>
+        <h3 id="uname"></h3>
+        <div id="uinfo" class="muted"></div>
+        <h3 style="margin-top:14px">랭킹 기록</h3>
+        <table class="u" id="uscores"></table>
+        <div class="row"><button class="b warn" id="uclear">랭킹 기록 모두 지우기</button></div>
+        <h3 style="margin-top:14px">제재</h3>
+        <div class="row"><input id="ureason" placeholder="이유 (예: 부정 기록)" style="flex:1"><input id="udays" type="number" placeholder="일 (비우면 계속)" style="width:140px">
+          <button class="b warn" id="uban">제재</button><button class="b" id="uunban">제재 풀기</button></div>
+        <p class="muted">· 제재하면 랭킹 기록이 지워지고, 랭킹·월드 보스·길드 활동이 막혀요 (게임은 계속 할 수 있음)</p>
+        <h3 style="margin-top:14px">이 사람에게 우편</h3>
+        <div id="umail"></div>
+      </div>
+    </section>
+
+    <!-- ───────── 우편 ───────── -->
+    <section data-p="mail" hidden>
+      <div class="box"><h3>모두에게 우편</h3><div id="amail"></div></div>
+      <p class="muted">· 한 사람에게 보내려면 「유저」 탭에서 찾은 뒤 보내요<br>· 보상은 한 사람이 한 번만 받아요</p>
+    </section>
+
+    <!-- ───────── 쿠폰 ───────── -->
+    <section data-p="cp" hidden>
+      <div class="box" id="cpform">
+        <h3>쿠폰 만들기 · 고치기</h3>
+        <div class="row"><label>코드</label><input id="cpcode" placeholder="WELCOME2027" maxlength="20" style="text-transform:uppercase"><button class="b" id="cprand">무작위</button><label>제목</label><input id="cptitle" style="flex:1" placeholder="우편 제목 (예: 오픈 기념 선물)"></div>
+        <div class="row rw"></div>
+        <div class="row"><label>선착순</label><input id="cpmax" type="number" min="1" style="width:100px" placeholder="비우면 무제한"><label>시작</label><input id="cpfrom" type="datetime-local"><label>끝</label><input id="cpto" type="datetime-local"></div>
+        <div class="row"><span class="muted">· 영문 대문자·숫자 4~20자 · 한 사람은 한 번만 · 보상은 우편함으로 (30일)</span><span style="flex:1"></span><button class="b go" id="cpsave">저장</button></div>
+      </div>
+      <div class="box"><h3>쿠폰 목록</h3><table class="u" id="cplist"></table></div>
+    </section>
+
+    <!-- ───────── 이벤트 ───────── -->
+    <section data-p="ev" hidden>
+      <div class="box">
+        <h3>기간 이벤트 (보상 배율)</h3>
+        <div id="evstate" class="muted"></div>
+        <table class="u" id="evlist"></table>
+        <div class="row"><button class="b" id="evadd">+ 이벤트</button><span style="flex:1"></span><button class="b go" id="evpub">배포</button></div>
+        <p class="muted">· 배율 1 = +100% (2배), 0.5 = +50% · 0~3 까지<br>· 게임은 켤 때 받고, 시작·끝 시각이 되면 알아서 켜지고 꺼져요 (인터넷이 끊겨도 받아 둔 것으로)<br>· 시각은 이 컴퓨터 시간대로 입력해요</p>
+      </div>
+    </section>
+
+    <!-- ───────── 오늘의 퍼즐 ───────── -->
+    <section data-p="dy" hidden>
+      <div class="box">
+        <h3>날짜별 오늘의 퍼즐</h3>
+        <div id="dystate" class="muted"></div>
+        <div class="row"><label>날짜</label><input type="date" id="dydate"><label>이름</label><input id="dyname" placeholder="다 푼 뒤에 보여요" style="flex:1" maxlength="30">
+          <label>크기</label><select id="dysz"><option>5</option><option selected>10</option><option>15</option><option>20</option></select><button class="b" id="dyrand">무작위</button></div>
+        <textarea id="dyrows" rows="10" spellcheck="false" placeholder="# 칠함 · . 빈칸 (정사각형)"></textarea>
+        <div class="row"><span id="dycheck"></span><span style="flex:1"></span><button class="b" id="dyput">이 날짜에 넣기</button></div>
+        <table class="u" id="dylist"></table>
+        <div class="row"><span style="flex:1"></span><button class="b go" id="dypub">배포</button></div>
+        <p class="muted">· 정하지 않은 날은 지금처럼 날짜로 자동 생성<br>· 날짜는 플레이어 기기 날짜 기준 · 랭킹이 같은 퍼즐로 겨루도록 하루 전까지 배포해 주세요<br>· 크기 5~20, 답 하나인 퍼즐만</p>
+      </div>
+    </section>
+
+    <!-- ───────── 공지 ───────── -->
+    <section data-p="nt" hidden>
+      <div class="box">
+        <h3 id="nthead">공지 쓰기</h3>
+        <div class="row"><label>제목</label><input id="nttitle" style="flex:1" maxlength="60"></div>
+        <div class="row"><label>내용</label><textarea id="ntbody" rows="3" style="font-family:inherit"></textarea></div>
+        <div class="row"><label><input type="checkbox" id="ntpin"> 📌 고정 (켤 때 팝업 한 번)</label><label>시작</label><input id="ntfrom" type="datetime-local"><label>끝</label><input id="ntto" type="datetime-local"></div>
+        <div class="row"><span class="muted">· 시작을 비우면 바로 · 끝을 비우면 계속</span><span style="flex:1"></span><button class="b" id="ntnew">새로 쓰기</button><button class="b go" id="ntsave">저장</button></div>
+      </div>
+      <div class="box"><h3>공지 목록</h3><table class="u" id="ntlist"></table></div>
+    </section>
+
+    <!-- ───────── 랭킹 보상 ───────── -->
+    <section data-p="rr" hidden>
+      <div class="box">
+        <h3>랭킹 보상 (자동 지급)</h3>
+        <div class="row"><label>랭킹</label><select id="rrboard"><option value="daily">오늘의 퍼즐 (매일)</option><option value="dim">차원의 보스 (매주)</option></select></div>
+        <table class="u" id="rrlist"></table>
+        <div class="row"><button class="b" id="rradd">+ 등급</button><span style="flex:1"></span><button class="b" id="rrgive">지난 기간 지금 지급</button><button class="b go" id="rrsave">저장</button></div>
+        <p class="muted">· 오늘의 퍼즐: 매일 0시 5분(한국)에 어제 순위로 · 차원의 보스: 월요일 0시 10분에 지난주 순위로<br>· 「N위까지」는 위 등급에서 안 받은 사람 중 N위까지 · 같은 기간은 두 번 안 줘요 · 제재 중인 사람은 빠져요<br>· 보상은 우편함으로 (30일)</p>
+      </div>
+      <div class="box"><h3>지급 기록</h3><table class="u" id="rrlog"></table></div>
+    </section>
+
+    <!-- ───────── 월드 보스 ───────── -->
+    <section data-p="wb" hidden>
+      <div class="box">
+        <h3>보스 목록 (차례대로 자동 등장)</h3>
+        <table class="u" id="wblist"></table>
+        <div class="row"><input id="wbname" placeholder="이름" style="flex:1" maxlength="30"><label>체력</label><input id="wbhp" type="number" min="1" style="width:120px"><label>기간</label><input id="wbdays" type="number" min="1" max="30" value="7" style="width:60px"><span class="muted">일</span></div>
+        <div class="row rw" id="wbrw"></div>
+        <div class="row"><label><input type="checkbox" id="wbact" checked> 차례에 넣기</label><span style="flex:1"></span><button class="b" id="wbnew">새로</button><button class="b go" id="wbsave">저장</button></div>
+        <p class="muted">· 월요일 0시 10분(한국)에 살아 있는 보스가 없으면 가장 오래 안 나온 보스가 등장해요<br>· 쓰러뜨리면 참가자 모두에게 보상 우편</p>
+      </div>
+      <div class="box"><h3>최근 보스</h3><table class="u" id="wbrecent"></table><div class="row"><span style="flex:1"></span><button class="b warn" id="wbspawn">다음 보스 지금 등장</button></div></div>
+    </section>
+  </div>
+</main>
+<div id="msg"></div>
+
+<script>
+// ───────────── 설정: 서버 주소·공개 키 (공개돼도 되는 키. service_role 키는 절대 넣지 않기) ─────────────
+const qs = new URLSearchParams(location.search);
+if (qs.get('server')) { sessionStorage.lh_srv = qs.get('server'); sessionStorage.lh_key = qs.get('key') || '' }
+const SRV = sessionStorage.lh_srv || 'https://ixmfwzyzngdprsgvcbvg.supabase.co';
+const KEY = sessionStorage.lh_key || 'sb_publishable_Wy8uocfkdSXs8rbOhVB3gg_arDmdu4i';
+const BASE_MAX = 70;  // 앱에 들어 있는 기본 퍼즐 마지막 id
+const HERE = location.origin + location.pathname;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function say(t, bad) { const m = $('msg'); m.textContent = t; m.style.color = bad ? '#ff8a8a' : ''; m.style.display = 'block'; clearTimeout(say.t); say.t = setTimeout(() => m.style.display = 'none', 3500) }
+
+// ───────────── 로그인 (PKCE) ─────────────
+let S = JSON.parse(sessionStorage.lh_sess || 'null');
+const b64url = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function login() {
+  const v = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
+  sessionStorage.lh_ver = v;
+  const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  location.href = SRV + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(HERE) + '&code_challenge=' + ch + '&code_challenge_method=s256';
+}
+function keep(d) {
+  if (!d || !d.access_token) return false;
+  S = { token: d.access_token, refresh: d.refresh_token, exp: Date.now() / 1000 + (d.expires_in || 3600), uid: d.user?.id, email: d.user?.email || '' };
+  sessionStorage.lh_sess = JSON.stringify(S); return true;
+}
+async function auth(path, body) {
+  const r = await fetch(SRV + path, { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return r.ok ? r.json() : null;
+}
+async function fresh() {
+  if (S && S.exp > Date.now() / 1000 + 60) return true;
+  if (S && S.refresh && keep(await auth('/auth/v1/token?grant_type=refresh_token', { refresh_token: S.refresh }))) return true;
+  S = null; delete sessionStorage.lh_sess; return false;
+}
+async function rpc(fn, args = {}) {
+  if (!await fresh()) { show(); throw new Error('로그인이 풀렸어요') }
+  const r = await fetch(SRV + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + S.token, 'content-type': 'application/json' }, body: JSON.stringify(args) });
+  const t = await r.text(), d = t ? JSON.parse(t) : null;
+  if (!r.ok) throw new Error((d && (d.message || d.msg)) || ('오류 ' + r.status));
+  return d;
+}
+async function rest(path) {
+  const r = await fetch(SRV + '/rest/v1/' + path, { headers: { apikey: KEY } });
+  return r.ok ? r.json() : [];
+}
+async function show() {
+  for (const id of ['login', 'notadmin', 'app']) $(id).hidden = true;
+  $('logout').hidden = !S; $('who').textContent = S ? (S.email || S.uid?.slice(0, 8)) : '';
+  if (!S || !await fresh()) { $('login').hidden = false; return }
+  let ok = false; try { ok = await rpc('am_admin') } catch (e) { say(e.message, true) }
+  if (!ok) {
+    $('notadmin').hidden = false;
+    $('addsql').value = `insert into public.admins(user_id) values ('${S.uid}');`;
+    return;
+  }
+  $('app').hidden = false; tab('ak');
+}
+$('gl').onclick = login;
+$('recheck').onclick = show;
+$('logout').onclick = e => { e.preventDefault(); S = null; delete sessionStorage.lh_sess; show() };
+(async () => {
+  const code = qs.get('code'), err = qs.get('error_description');
+  if (code || err) history.replaceState(null, '', HERE);
+  if (err) say('로그인하지 못했어요: ' + err, true);
+  if (code && sessionStorage.lh_ver) {
+    if (!keep(await auth('/auth/v1/token?grant_type=pkce', { auth_code: code, code_verifier: sessionStorage.lh_ver }))) say('로그인하지 못했어요', true);
+    delete sessionStorage.lh_ver;
+  }
+  show();
+})();
+
+// ───────────── 탭 ─────────────
+const loaded = {};
+function tab(t) {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('section[data-p]').forEach(s => s.hidden = s.dataset.p !== t);
+  if (!loaded[t]) { loaded[t] = 1; ({ ak: akLoad, cfg: cfgLoad, user: () => { }, mail: () => mailForm($('amail'), null), cp: cpLoad, ev: evLoad, dy: dyLoad, nt: ntLoad, rr: rrLoad, wb: wbLoad })[t]() }
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.t));
+
+// ───────────── 노노그램 검사 (게임 Nonogram.gd 와 같은 줄 풀이) ─────────────
+function clueOf(line) { const r = []; let n = 0; for (const v of line) { if (v) n++; else if (n) { r.push(n); n = 0 } } if (n) r.push(n); return r.length ? r : [0] }
+function lineSolve(clue, cur) {
+  const L = cur.length, bl = clue.length === 1 && clue[0] === 0 ? [] : clue, k = bl.length, W = k + 1;
+  const wb = new Int32Array(L + 1), bb = new Int32Array(L + 1);
+  for (let i = 0; i < L; i++) { wb[i + 1] = wb[i] + (cur[i] === 1); bb[i + 1] = bb[i] + (cur[i] === 0) }
+  const F = new Uint8Array((L + 1) * W); F[0] = 1;
+  for (let i = 1; i <= L; i++) for (let j = 0; j <= k; j++) {
+    let ok = cur[i - 1] !== 1 && F[(i - 1) * W + j] === 1;
+    if (!ok && j > 0) { const b = bl[j - 1], s = i - b; if (s >= 0 && bb[i] - bb[s] === 0) ok = j === 1 ? wb[s] === 0 : s >= 1 && cur[s - 1] !== 1 && F[(s - 1) * W + j - 1] === 1 }
+    F[i * W + j] = ok ? 1 : 0;
+  }
+  if (!F[L * W + k]) return null;
+  const B = new Uint8Array((L + 2) * W); B[L * W + k] = 1;
+  for (let i = L - 1; i >= 0; i--) for (let j = k; j >= 0; j--) {
+    let ok = cur[i] !== 1 && B[(i + 1) * W + j] === 1;
+    if (!ok && j < k) { const b = bl[j], e = i + b; if (e <= L && bb[e] - bb[i] === 0) ok = j === k - 1 ? wb[L] - wb[e] === 0 : e < L && cur[e] !== 1 && B[(e + 1) * W + j + 1] === 1 }
+    B[i * W + j] = ok ? 1 : 0;
+  }
+  const cw = new Uint8Array(L), df = new Int32Array(L + 1);
+  for (let c = 0; c < L; c++) { if (cur[c] === 1) continue; for (let j = 0; j <= k; j++) if (F[c * W + j] && B[(c + 1) * W + j]) { cw[c] = 1; break } }
+  for (let j = 0; j < k; j++) { const b = bl[j]; for (let s = 0; s + b <= L; s++) { const e = s + b; if (bb[e] - bb[s]) continue;
+    const pre = j === 0 ? wb[s] === 0 : s >= 1 && cur[s - 1] !== 1 && F[(s - 1) * W + j] === 1; if (!pre) continue;
+    const suf = j === k - 1 ? wb[L] - wb[e] === 0 : e < L && cur[e] !== 1 && B[(e + 1) * W + j + 1] === 1; if (suf) { df[s]++; df[e]-- } } }
+  const out = new Array(L); let run = 0;
+  for (let c = 0; c < L; c++) { run += df[c]; const isB = run > 0, isW = cw[c] === 1; out[c] = isB && !isW ? 1 : isW && !isB ? 0 : -1 }
+  return out;
+}
+// 답 하나인지 + 난이도(가로·세로를 몇 바퀴 돌아야 풀리는지)
+function check(g) {
+  const R = g.length, C = g[0].length, rc = g.map(clueOf), cc = g[0].map((_, c) => clueOf(g.map(r => r[c])));
+  const s = [...Array(R)].map(() => new Array(C).fill(-1)); let ch = true, sweeps = 0;
+  while (ch) { ch = false; sweeps++;
+    for (let r = 0; r < R; r++) { const x = lineSolve(rc[r], s[r]); if (!x) return { ok: false, sweeps }; x.forEach((v, c) => { if (v !== s[r][c]) { s[r][c] = v; ch = true } }) }
+    for (let c = 0; c < C; c++) { const x = lineSolve(cc[c], s.map(r => r[c])); if (!x) return { ok: false, sweeps }; x.forEach((v, r) => { if (v !== s[r][c]) { s[r][c] = v; ch = true } }) }
+  }
+  let left = 0; for (const row of s) for (const v of row) if (v === -1) left++;
+  return { ok: left === 0 && s.every((row, r) => row.every((v, c) => v === g[r][c])), sweeps, left };
+}
+const toGrid = rows => rows.map(r => [...r].map(ch => ch === '#' ? 1 : 0));
+const toRows = g => g.map(r => r.map(v => v ? '#' : '.').join(''));
+
+// ───────────── 아카식 레코드 ─────────────
+let AK = [], PUB = null, EDIT = null, G = [];
+async function akLoad() {
+  try {
+    const [pub, draft, hist] = await Promise.all([rest('content?key=eq.akashic&select=ver,data,updated_at'), rpc('admin_get_draft', { p_key: 'akashic' }), rpc('admin_history', { p_key: 'akashic' })]);
+    PUB = pub[0] || null;
+    const src = draft && Array.isArray(draft.puzzles) ? draft : (PUB ? PUB.data : { puzzles: [] });
+    AK = JSON.parse(JSON.stringify(src.puzzles || []));
+    $('akstate').innerHTML = (PUB ? `· 배포된 판: ${esc(PUB.ver)} · ${new Date(PUB.updated_at).toLocaleString()} · ${(PUB.data.puzzles || []).length}개` : '· 아직 배포한 적 없음')
+      + (draft ? '<br>· 작성 중 보관함에서 불러왔어요' : '');
+    $('akhist').innerHTML = (hist || []).map(h => `<div class="row">· ${new Date(h.at).toLocaleString()} · 판 ${h.ver} · ${h.n}개 <button class="b" data-h="${h.id}">이 판으로 되돌리기</button></div>`).join('') || '없음';
+    $('akhist').querySelectorAll('[data-h]').forEach(b => b.onclick = async () => {
+      if (!confirm('이 판으로 되돌릴까요? (지금 판은 기록에 남아요)')) return;
+      try { await rpc('admin_restore', { p_id: +b.dataset.h }); await rpc('admin_put_draft', { p_key: 'akashic', p_data: { puzzles: [] } }).catch(() => { }); say('되돌렸어요'); loaded.ak = 0; akLoad() } catch (e) { say(e.message, true) }
+    });
+    akList();
+  } catch (e) { say(e.message, true) }
+}
+function nextId() { return Math.max(BASE_MAX, 1000, ...AK.map(p => +p.id)) + 1 }
+function mini(p) {
+  const c = document.createElement('canvas'), g = p.rows && p.rows.length ? toGrid(p.rows) : [[0]];
+  c.width = c.height = g.length; const x = c.getContext('2d');
+  g.forEach((r, i) => r.forEach((v, j) => { if (v) { x.fillStyle = '#2a2238'; x.fillRect(j, i, 1, 1) } }));
+  return c;
+}
+function akList() {
+  const L = $('aklist'); L.innerHTML = '';
+  if (!AK.length) L.innerHTML = '<span class="muted">아직 없어요 · 「+ 새 퍼즐」로 만들어 보세요</span>';
+  for (const p of AK) {
+    const d = document.createElement('div'), ok = p.hidden || (p.rows?.length && check(toGrid(p.rows)).ok);
+    d.className = 'pz' + (p.hidden ? ' hid' : '');
+    d.appendChild(mini(p));
+    d.insertAdjacentHTML('beforeend', `<div class="t"><b>#${p.id}</b><span class="${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗ 답 여러 개'}</span></div>
+      <div>${esc(p.name || (p.hidden ? '(기본 퍼즐 숨김)' : ''))}</div>
+      <div>${p.rows?.length ? `<span class="tag">${p.rows.length}×${p.rows.length}</span> ` : ''}${p.hidden ? '<span class="tag">숨김</span> ' : ''}${p.from ? `<span class="tag">${esc(p.from)} 공개</span>` : ''}${+p.id <= BASE_MAX ? ' <span class="tag">기본</span>' : ''}</div>`);
+    d.onclick = () => edit(p);
+    L.appendChild(d);
+  }
+}
+function edit(p) {
+  EDIT = p || null;
+  const n = p && p.rows?.length ? p.rows.length : 10;
+  G = p && p.rows?.length ? toGrid(p.rows) : [...Array(n)].map(() => new Array(n).fill(0));
+  $('edtitle').textContent = p ? `퍼즐 #${p.id} 고치기` : '새 퍼즐';
+  $('eid').value = p ? p.id : nextId(); $('eid').disabled = !!p;
+  $('ename').value = p?.name || ''; $('ehid').checked = !!p?.hidden; $('efrom').value = p?.from || ''; $('esz').value = String(G.length);
+  $('akedit').hidden = false; draw(); $('akedit').scrollIntoView({ behavior: 'smooth' });
+}
+function draw() {
+  const cv = $('grid'), x = cv.getContext('2d'), n = G.length, s = cv.width / n;
+  x.fillStyle = '#f3e6c8'; x.fillRect(0, 0, cv.width, cv.height);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (G[r][c]) { x.fillStyle = '#2a2238'; x.fillRect(c * s, r * s, s, s) }
+  x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 1;
+  for (let i = 0; i <= n; i++) { x.beginPath(); x.moveTo(i * s, 0); x.lineTo(i * s, cv.height); x.stroke(); x.beginPath(); x.moveTo(0, i * s); x.lineTo(cv.width, i * s); x.stroke() }
+  x.strokeStyle = 'rgba(0,0,0,.45)';
+  for (let i = 0; i <= n; i += 5) { x.beginPath(); x.moveTo(i * s, 0); x.lineTo(i * s, cv.height); x.stroke(); x.beginPath(); x.moveTo(0, i * s); x.lineTo(cv.width, i * s); x.stroke() }
+  if (document.activeElement !== $('erows')) $('erows').value = toRows(G).join('\n');
+  const k = check(G), filled = G.flat().filter(Boolean).length;
+  $('echeck').innerHTML = !filled ? '<span class="muted">칸을 칠해 주세요</span>' : k.ok
+    ? `<span class="ok">✓ 답 하나</span> · 난이도 ${k.sweeps}바퀴 <span class="muted">(클수록 어려움)</span>`
+    : `<span class="bad">✗ 줄 풀이로 답이 하나로 안 정해져요</span> <span class="muted">(${k.left || 0}칸 남음)</span>`;
+}
+let paint = null;
+function cellAt(e) { const cv = $('grid'), r = cv.getBoundingClientRect(), n = G.length; return [Math.floor((e.clientY - r.top) / r.height * n), Math.floor((e.clientX - r.left) / r.width * n)] }
+$('grid').onpointerdown = e => { const [r, c] = cellAt(e); if (G[r] === undefined || G[r][c] === undefined) return; paint = G[r][c] ? 0 : 1; G[r][c] = paint; $('grid').setPointerCapture(e.pointerId); draw() };
+$('grid').onpointermove = e => { if (paint === null) return; const [r, c] = cellAt(e); if (G[r] && G[r][c] !== undefined && G[r][c] !== paint) { G[r][c] = paint; draw() } };
+$('grid').onpointerup = () => paint = null;
+$('esz').onchange = () => { const n = +$('esz').value; G = [...Array(n)].map((_, r) => [...Array(n)].map((_, c) => G[r]?.[c] || 0)); draw() };
+$('erows').oninput = () => { const rows = $('erows').value.trim().split(/\s*\n\s*/).filter(Boolean); if (rows.length && rows.every(r => /^[#.]+$/.test(r) && r.length === rows.length)) { G = toGrid(rows); $('esz').value = String(G.length); draw() } };
+$('erows').onblur = () => draw();
+$('eclear').onclick = () => { G = G.map(r => r.map(() => 0)); draw() };
+$('erand').onclick = () => { G = randomUnique(G.length) || G; draw() };
+function randomUnique(n) {
+  for (let t = 0; t < 400; t++) {
+    const d = .5 + Math.random() * .15, g = [...Array(n)].map(() => [...Array(n)].map(() => Math.random() < d ? 1 : 0));
+    if (check(g).ok) return g;
+  }
+  say('답이 하나인 무작위 퍼즐을 못 만들었어요 · 다시 눌러 보세요', true); return null;
+}
+$('ecancel').onclick = () => { $('akedit').hidden = true; EDIT = null };
+$('eok').onclick = () => {
+  const id = +$('eid').value, hidden = $('ehid').checked;
+  if (!Number.isInteger(id) || id < 1) return say('id 를 확인해 주세요', true);
+  if (!EDIT && AK.some(p => +p.id === id)) return say('이미 있는 id 예요', true);
+  if (!hidden && !check(G).ok) return say('답이 하나가 아니에요 · 칸을 고치거나 숨기기로', true);
+  const p = { id, name: $('ename').value.trim(), rows: toRows(G) };
+  if (hidden) p.hidden = true;
+  if ($('efrom').value) p.from = $('efrom').value;
+  if (EDIT) AK[AK.indexOf(EDIT)] = p; else AK.push(p);
+  AK.sort((a, b) => a.id - b.id);
+  $('akedit').hidden = true; EDIT = null; akList(); say('목록에 넣었어요 · 「작성 중 저장」 또는 「배포」를 눌러야 서버에 올라가요');
+};
+$('aknew').onclick = () => edit(null);
+$('akgen').onclick = () => { const n = +(prompt('크기 (5·10·15·20)', '10') || 0); if (![5, 10, 15, 20, 25, 30].includes(n)) return; edit(null); $('esz').value = String(n); G = randomUnique(n) || [...Array(n)].map(() => new Array(n).fill(0)); draw() };
+$('akhide').onclick = () => {
+  const id = +(prompt(`숨길 기본 퍼즐 id (1~${BASE_MAX})`) || 0);
+  if (!(id >= 1 && id <= BASE_MAX)) return;
+  if (AK.some(p => +p.id === id)) return say('이미 목록에 있어요 · 눌러서 「숨기기」를 체크하세요', true);
+  AK.push({ id, name: '', rows: [], hidden: true }); AK.sort((a, b) => a.id - b.id); akList();
+};
+$('aksave').onclick = async () => { try { await rpc('admin_put_draft', { p_key: 'akashic', p_data: { puzzles: AK } }); say('작성 중 보관함에 저장했어요 (게임에는 아직 안 보여요)') } catch (e) { say(e.message, true) } };
+$('akpub').onclick = async () => {
+  const bad = AK.filter(p => !p.hidden && !(p.rows?.length && check(toGrid(p.rows)).ok));
+  if (bad.length) return say('답이 하나가 아닌 퍼즐이 있어요: #' + bad.map(p => p.id).join(', #'), true);
+  if (!confirm(`퍼즐 ${AK.length}개를 배포할까요? 게임은 다음에 켤 때 받아요.`)) return;
+  try { const v = await rpc('admin_put_content', { p_key: 'akashic', p_data: { puzzles: AK } }); await rpc('admin_put_draft', { p_key: 'akashic', p_data: { puzzles: AK } }); say('배포했어요 · 판 ' + v); loaded.ak = 0; akLoad() } catch (e) { say(e.message, true) }
+};
+
+// ───────────── 점검 · 버전 ─────────────
+async function cfgLoad() {
+  const r = await rest('content?key=eq.config&select=ver,data,updated_at'), c = r[0]?.data || {}, m = c.maint || {}, st = c.store || {};
+  $('cmaint').checked = !!m.on; $('cmsg').value = m.msg || ''; $('cuntil').value = m.until || ''; $('coff').checked = !!m.offline_ok;
+  $('cmin').value = c.min_ver || ''; $('clatest').value = c.latest_ver || ''; $('cand').value = st.android || ''; $('cios').value = st.ios || '';
+  $('cstate').textContent = r[0] ? `· 배포된 판 ${r[0].ver} · ${new Date(r[0].updated_at).toLocaleString()}` : '· 아직 배포한 적 없음';
+}
+const verOk = v => !v || /^\d+(\.\d+){0,2}$/.test(v);
+$('cpub').onclick = async () => {
+  const c = { maint: { on: $('cmaint').checked, msg: $('cmsg').value.trim(), until: $('cuntil').value.trim(), offline_ok: $('coff').checked },
+    min_ver: $('cmin').value.trim(), latest_ver: $('clatest').value.trim(), store: { android: $('cand').value.trim(), ios: $('cios').value.trim() } };
+  if (!verOk(c.min_ver) || !verOk(c.latest_ver)) return say('버전은 0.1.0 처럼 숫자와 점으로', true);
+  if (c.maint.on && !confirm('점검을 켜면 지금 켜는 사람은 모두 「점검 중」 화면을 봐요. 배포할까요?')) return;
+  try { await rpc('admin_put_content', { p_key: 'config', p_data: c }); say('배포했어요'); cfgLoad() } catch (e) { say(e.message, true) }
+};
+
+// ───────────── 유저 ─────────────
+let U = null;
+$('ufind').onclick = async () => {
+  try {
+    const L = await rpc('admin_find_user', { p_q: $('uq').value });
+    $('ulist').innerHTML = '<tr><th>이름</th><th>스테이지</th><th>저장</th><th>길드</th><th>상태</th></tr>' + (L.length ? '' : '<tr><td colspan="5" class="muted">없어요</td></tr>');
+    for (const u of L) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${esc(u.name ?? '(이름 없음)')}${u.tag ? '#' + String(u.tag).padStart(4, '0') : ''}</td><td>${u.stage ?? '-'}</td><td>${u.save_at ? new Date(u.save_at).toLocaleString() : '-'}</td><td>${esc(u.guild ?? '-')}</td><td>${u.banned ? '<span class="bad">제재</span>' : ''}</td>`;
+      tr.style.cursor = 'pointer'; tr.onclick = () => { $('ulist').querySelectorAll('tr').forEach(x => x.classList.remove('sel')); tr.classList.add('sel'); userShow(u) };
+      $('ulist').appendChild(tr);
+    }
+  } catch (e) { say(e.message, true) }
+};
+$('uq').onkeydown = e => { if (e.key === 'Enter') $('ufind').click() };
+async function userShow(u) {
+  U = u; $('udetail').hidden = false;
+  $('uname').textContent = (u.name ?? '(이름 없음)') + (u.tag ? '#' + String(u.tag).padStart(4, '0') : '');
+  $('uinfo').innerHTML = `· 계정 번호 ${esc(u.id)}<br>· 가입 ${u.created_at ? new Date(u.created_at).toLocaleString() : '-'} · 저장 판 ${u.save_ver ?? '-'} (${esc(u.device ?? '-')})`
+    + (u.banned ? `<br><span class="bad">· 제재 중: ${esc(u.ban_reason)}</span>` : '');
+  const sc = await rpc('admin_user_scores', { p_user: u.id }).catch(e => (say(e.message, true), []));
+  $('uscores').innerHTML = '<tr><th>랭킹</th><th>기간</th><th>기록</th><th>시각</th></tr>' + (sc.length ? sc.map(s => `<tr><td>${esc(s.board)}</td><td>${esc(s.period)}</td><td>${s.value}</td><td>${new Date(s.updated_at).toLocaleString()}</td></tr>`).join('') : '<tr><td colspan="4" class="muted">없어요</td></tr>');
+  mailForm($('umail'), u.id);
+}
+const uAct = async (fn, args, done) => { try { await rpc(fn, args); say(done); const u = (await rpc('admin_find_user', { p_q: U.id }))[0]; if (u) userShow(u) } catch (e) { say(e.message, true) } };
+$('uclear').onclick = () => confirm('이 사람의 랭킹 기록을 모두 지울까요?') && uAct('admin_clear_scores', { p_user: U.id }, '지웠어요');
+$('uban').onclick = () => { const d = $('udays').value ? +$('udays').value : null; confirm('제재할까요? 랭킹 기록도 지워져요') && uAct('admin_ban', { p_user: U.id, p_reason: $('ureason').value, p_days: d }, '제재했어요') };
+$('uunban').onclick = () => uAct('admin_unban', { p_user: U.id }, '제재를 풀었어요');
+
+// ───────────── 우편 ─────────────
+function mailForm(el, to) {
+  el.innerHTML = `<div class="row"><label>제목</label><input class="mt" style="flex:1" maxlength="60"></div>
+    <div class="row"><label>내용</label><input class="mb" style="flex:1"></div>
+    <div class="row"><label>골드</label><input class="rg" type="number" min="0" style="width:100px"><label>힌트</label><input class="rh" type="number" min="0" style="width:70px">
+      <label>강화석</label><input class="rs" type="number" min="0" style="width:70px"><label>KP</label><input class="rk" type="number" min="0" style="width:70px"></div>
+    <div class="row"><label>받을 수 있는 기간</label><input class="rd" type="number" value="30" style="width:70px"><span class="muted">일</span><span style="flex:1"></span><button class="b go">보내기</button></div>`;
+  el.querySelector('button').onclick = async () => {
+    const v = c => el.querySelector(c).value, rw = {};
+    for (const [c, k] of [['.rg', 'gold'], ['.rh', 'hints'], ['.rs', 'stones'], ['.rk', 'kp']]) if (+v(c) > 0) rw[k] = +v(c);
+    if (!v('.mt').trim()) return say('제목을 써 주세요', true);
+    if (!confirm(to ? '이 사람에게 보낼까요?' : '모두에게 보낼까요?')) return;
+    try { await rpc('admin_mail', { p_user: to, p_title: v('.mt').trim(), p_body: v('.mb'), p_reward: rw, p_days: +v('.rd') || null }); say('보냈어요'); el.querySelectorAll('input').forEach(i => { if (!i.classList.contains('rd')) i.value = '' }) } catch (e) { say(e.message, true) }
+  };
+}
+
+// ───────────── 공통: 보상 칸 · 시각 ─────────────
+const RW = [['gold', '골드'], ['hints', '힌트'], ['stones', '강화석'], ['kp', 'KP']];
+const rwHtml = () => RW.map(([k, n]) => `<label>${n}</label><input type="number" min="0" data-k="${k}">`).join('');
+function rwRead(el) { const o = {}; el.querySelectorAll('[data-k]').forEach(i => { if (+i.value > 0) o[i.dataset.k] = Math.floor(+i.value) }); return o }
+function rwSet(el, o) { el.querySelectorAll('[data-k]').forEach(i => i.value = o?.[i.dataset.k] ?? '') }
+const rwTxt = o => RW.filter(([k]) => o && o[k]).map(([k, n]) => `${n} ${o[k]}`).join(' · ') || '-';
+const pad = n => String(n).padStart(2, '0');
+// ISO → datetime-local 칸 (이 컴퓨터 시간대) · 칸 → ISO (UTC)
+function toLocal(iso) { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` }
+const fromLocal = v => v ? new Date(v).toISOString() : null;
+const when = iso => iso ? new Date(iso).toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const span = (a, b) => (a ? when(a) : '바로') + ' ~ ' + (b ? when(b) : '계속');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` };
+const run = f => async (...a) => { try { await f(...a) } catch (e) { say(e.message, true) } };
+
+// ───────────── 쿠폰 ─────────────
+const cpRw = () => $('cpform').querySelector('.rw');
+const cpLoad = run(async () => {
+  if (!cpRw().children.length) cpRw().innerHTML = rwHtml();
+  const L = await rpc('admin_coupon_list');
+  $('cplist').innerHTML = '<tr><th>코드</th><th>제목</th><th>보상</th><th>사용</th><th>기간</th><th></th></tr>' + (L.length ? '' : '<tr><td colspan="6" class="muted">없어요</td></tr>');
+  for (const c of L) {
+    const tr = document.createElement('tr'), live = new Date(c.starts_at) <= new Date() && (!c.ends_at || new Date(c.ends_at) > new Date());
+    tr.innerHTML = `<td><b>${esc(c.code)}</b></td><td>${esc(c.title)}</td><td>${rwTxt(c.reward)}</td><td>${c.used}${c.max_uses ? ' / ' + c.max_uses : ''}</td><td>${span(c.starts_at, c.ends_at)} ${live ? '<span class="ok">사용 중</span>' : '<span class="muted">꺼짐</span>'}</td>
+      <td><button class="b" data-a="e">고치기</button> ${live ? '<button class="b warn" data-a="x">끝내기</button>' : ''}</td>`;
+    tr.querySelector('[data-a=e]').onclick = () => { $('cpcode').value = c.code; $('cptitle').value = c.title; rwSet(cpRw(), c.reward); $('cpmax').value = c.max_uses ?? ''; $('cpfrom').value = toLocal(c.starts_at); $('cpto').value = toLocal(c.ends_at); $('cpform').scrollIntoView({ behavior: 'smooth' }) };
+    const x = tr.querySelector('[data-a=x]'); if (x) x.onclick = run(async () => { if (!confirm(c.code + ' 쿠폰을 지금 끝낼까요?')) return; await rpc('admin_coupon_end', { p_code: c.code }); say('끝냈어요'); cpLoad() });
+    $('cplist').appendChild(tr);
+  }
+});
+$('cprand').onclick = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $('cpcode').value = [...crypto.getRandomValues(new Uint8Array(10))].map(b => A[b % A.length]).join('') };
+$('cpsave').onclick = run(async () => {
+  const code = $('cpcode').value.trim().toUpperCase(), rw = rwRead(cpRw());
+  if (!/^[A-Z0-9]{4,20}$/.test(code)) return say('코드는 영문·숫자 4~20자', true);
+  if (!$('cptitle').value.trim()) return say('제목을 써 주세요', true);
+  if (!Object.keys(rw).length) return say('보상을 하나 이상 넣어 주세요', true);
+  await rpc('admin_coupon_put', { p_code: code, p_title: $('cptitle').value.trim(), p_reward: rw, p_max: $('cpmax').value ? +$('cpmax').value : null, p_starts: fromLocal($('cpfrom').value), p_ends: fromLocal($('cpto').value) });
+  say('저장했어요 · ' + code); cpLoad();
+});
+
+// ───────────── 기간 이벤트 ─────────────
+let EV = [];
+const evLoad = run(async () => {
+  const r = await rest('content?key=eq.events&select=ver,data,updated_at');
+  EV = JSON.parse(JSON.stringify(r[0]?.data?.list || []));
+  $('evstate').textContent = r[0] ? `· 배포된 판 ${r[0].ver} · ${new Date(r[0].updated_at).toLocaleString()}` : '· 아직 배포한 적 없음';
+  evList();
+});
+function evList() {
+  const now = new Date();
+  $('evlist').innerHTML = '<tr><th>이름</th><th>시작</th><th>끝</th><th>골드</th><th>경험치</th><th>카르마</th><th></th></tr>' + (EV.length ? '' : '<tr><td colspan="7" class="muted">없어요 · 「+ 이벤트」</td></tr>');
+  EV.forEach((e, i) => {
+    const tr = document.createElement('tr'), on = (!e.from || new Date(e.from) <= now) && (!e.to || now < new Date(e.to));
+    tr.innerHTML = `<td><input data-f="name" value="${esc(e.name)}" style="width:130px"> ${on ? '<span class="ok">진행 중</span>' : ''}</td><td><input data-f="from" type="datetime-local" value="${toLocal(e.from)}"></td><td><input data-f="to" type="datetime-local" value="${toLocal(e.to)}"></td>`
+      + ['gold', 'exp', 'karma'].map(k => `<td><input data-m="${k}" type="number" step="0.1" min="0" max="3" style="width:64px" value="${e.mod?.[k] ?? ''}"></td>`).join('') + '<td><button class="b warn">빼기</button></td>';
+    tr.querySelectorAll('input').forEach(inp => inp.onchange = () => {
+      if (inp.dataset.f) e[inp.dataset.f] = inp.dataset.f === 'name' ? inp.value : fromLocal(inp.value);
+      else { e.mod = e.mod || {}; if (inp.value === '' || +inp.value === 0) delete e.mod[inp.dataset.m]; else e.mod[inp.dataset.m] = +inp.value }
+    });
+    tr.querySelector('button').onclick = () => { EV.splice(i, 1); evList() };
+    $('evlist').appendChild(tr);
+  });
+}
+$('evadd').onclick = () => { const a = new Date(); a.setMinutes(0, 0, 0); const b = new Date(a.getTime() + 2 * 86400e3); EV.push({ id: 'e' + Date.now().toString(36), name: '주말 2배', from: a.toISOString(), to: b.toISOString(), mod: { gold: 1, exp: 1 } }); evList() };
+$('evpub').onclick = run(async () => {
+  for (const e of EV) {
+    if (!e.name?.trim()) return say('이름이 빈 이벤트가 있어요', true);
+    if (e.from && e.to && new Date(e.to) <= new Date(e.from)) return say(e.name + ': 끝이 시작보다 빨라요', true);
+    if (!Object.keys(e.mod || {}).length) return say(e.name + ': 배율을 하나 이상 넣어 주세요', true);
+    if (Object.values(e.mod).some(v => !(v >= 0 && v <= 3))) return say(e.name + ': 배율은 0~3', true);
+  }
+  const keep = EV.filter(e => !e.to || new Date(e.to) > new Date(Date.now() - 7 * 86400e3));  // 끝난 지 일주일 넘은 건 정리
+  if (!confirm(`이벤트 ${keep.length}개를 배포할까요?`)) return;
+  const v = await rpc('admin_put_content', { p_key: 'events', p_data: { list: keep } });
+  say('배포했어요 · 판 ' + v); evLoad();
+});
+
+// ───────────── 오늘의 퍼즐 ─────────────
+let DY = {};
+const dyLoad = run(async () => {
+  const r = await rest('content?key=eq.daily&select=ver,data,updated_at');
+  DY = JSON.parse(JSON.stringify(r[0]?.data?.days || {}));
+  $('dystate').textContent = r[0] ? `· 배포된 판 ${r[0].ver} · ${new Date(r[0].updated_at).toLocaleString()}` : '· 아직 배포한 적 없음';
+  if (!$('dydate').value) { const d = new Date(Date.now() + 86400e3); $('dydate').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
+  dyList(); dyCheck();
+});
+function dyRows() { return $('dyrows').value.trim().split(/\s*\n\s*/).filter(Boolean) }
+function dyCheck() {
+  const rows = dyRows();
+  if (!rows.length) { $('dycheck').innerHTML = '<span class="muted">줄을 넣거나 「무작위」</span>'; return false }
+  if (!rows.every(r => /^[#.]+$/.test(r) && r.length === rows.length) || rows.length < 5 || rows.length > 20) { $('dycheck').innerHTML = '<span class="bad">✗ 5~20 크기 정사각형으로</span>'; return false }
+  const k = check(toGrid(rows));
+  $('dycheck').innerHTML = k.ok ? `<span class="ok">✓ 답 하나</span> · 난이도 ${k.sweeps}바퀴` : '<span class="bad">✗ 답이 하나로 안 정해져요</span>';
+  return k.ok;
+}
+$('dyrows').oninput = dyCheck;
+$('dyrand').onclick = () => { const g = randomUnique(+$('dysz').value); if (g) { $('dyrows').value = toRows(g).join('\n'); dyCheck() } };
+$('dyput').onclick = () => {
+  const d = $('dydate').value;
+  if (!d) return say('날짜를 골라 주세요', true);
+  if (!dyCheck()) return say('답이 하나인 퍼즐만 넣을 수 있어요', true);
+  DY[d] = { name: $('dyname').value.trim(), rows: dyRows() }; dyList(); say(d + ' 에 넣었어요 · 「배포」를 눌러야 올라가요');
+};
+function dyList() {
+  const ks = Object.keys(DY).sort(), t = today();
+  $('dylist').innerHTML = '<tr><th>날짜</th><th>그림</th><th>이름</th><th>크기</th><th></th></tr>' + (ks.length ? '' : '<tr><td colspan="5" class="muted">정한 날이 없어요 (모두 자동 생성)</td></tr>');
+  for (const k of ks) {
+    const p = DY[k], tr = document.createElement('tr');
+    tr.innerHTML = `<td>${esc(k)}${k === t ? ' <span class="ok">오늘</span>' : k < t ? ' <span class="muted">지남</span>' : ''}</td><td></td><td>${esc(p.name || '-')}</td><td>${p.rows.length}×${p.rows.length}</td><td><button class="b" data-a="e">고치기</button> <button class="b warn" data-a="x">빼기</button></td>`;
+    const c = mini(p); c.style.cssText = 'width:40px;height:40px;background:#f3e6c8;border-radius:4px;image-rendering:pixelated'; tr.children[1].appendChild(c);
+    tr.querySelector('[data-a=e]').onclick = () => { $('dydate').value = k; $('dyname').value = p.name || ''; $('dyrows').value = p.rows.join('\n'); dyCheck() };
+    tr.querySelector('[data-a=x]').onclick = () => { delete DY[k]; dyList() };
+    $('dylist').appendChild(tr);
+  }
+}
+$('dypub').onclick = run(async () => {
+  const y = new Date(Date.now() - 2 * 86400e3), cut = `${y.getFullYear()}-${pad(y.getMonth() + 1)}-${pad(y.getDate())}`;
+  const days = Object.fromEntries(Object.entries(DY).filter(([k]) => k >= cut));  // 지난 날은 정리
+  if (!confirm(`${Object.keys(days).length}일치를 배포할까요?`)) return;
+  const v = await rpc('admin_put_content', { p_key: 'daily', p_data: { days } });
+  say('배포했어요 · 판 ' + v); dyLoad();
+});
+
+// ───────────── 공지 ─────────────
+let NT_ID = null;
+function ntForm(n) {
+  NT_ID = n ? n.id : null; $('nthead').textContent = n ? `공지 #${n.id} 고치기` : '공지 쓰기';
+  $('nttitle').value = n?.title || ''; $('ntbody').value = n?.body || ''; $('ntpin').checked = !!n?.pinned;
+  $('ntfrom').value = n ? toLocal(n.starts_at) : ''; $('ntto').value = n ? toLocal(n.ends_at) : '';
+}
+const ntLoad = run(async () => {
+  const L = await rpc('admin_notice_list'), now = new Date();
+  $('ntlist').innerHTML = '<tr><th>제목</th><th>기간</th><th>상태</th><th></th></tr>' + (L.length ? '' : '<tr><td colspan="4" class="muted">없어요</td></tr>');
+  for (const n of L) {
+    const tr = document.createElement('tr'), st = new Date(n.starts_at) > now ? '<span class="muted">예약</span>' : n.ends_at && new Date(n.ends_at) <= now ? '<span class="muted">끝남</span>' : '<span class="ok">보이는 중</span>';
+    tr.innerHTML = `<td>${n.pinned ? '📌 ' : ''}<b>${esc(n.title)}</b><div class="muted">${esc(n.body).slice(0, 80)}</div></td><td>${span(n.starts_at, n.ends_at)}</td><td>${st}</td><td><button class="b" data-a="e">고치기</button> <button class="b warn" data-a="x">지우기</button></td>`;
+    tr.querySelector('[data-a=e]').onclick = () => { ntForm(n); $('nthead').scrollIntoView({ behavior: 'smooth' }) };
+    tr.querySelector('[data-a=x]').onclick = run(async () => { if (!confirm('지울까요?')) return; await rpc('admin_notice_del', { p_id: n.id }); say('지웠어요'); ntLoad() });
+    $('ntlist').appendChild(tr);
+  }
+});
+$('ntnew').onclick = () => ntForm(null);
+$('ntsave').onclick = run(async () => {
+  if (!$('nttitle').value.trim()) return say('제목을 써 주세요', true);
+  await rpc('admin_notice_put', { p_id: NT_ID, p_title: $('nttitle').value.trim(), p_body: $('ntbody').value, p_pinned: $('ntpin').checked, p_starts: fromLocal($('ntfrom').value), p_ends: fromLocal($('ntto').value) });
+  say('저장했어요'); ntForm(null); ntLoad();
+});
+
+// ───────────── 랭킹 보상 ─────────────
+let RR = [];
+const rrLoad = run(async () => {
+  const [all, log] = await Promise.all([rpc('admin_rank_rewards'), rpc('admin_rank_reward_log')]);
+  RR = all; rrList();
+  const nm = { daily: '오늘의 퍼즐', dim: '차원의 보스' };
+  $('rrlog').innerHTML = '<tr><th>랭킹</th><th>기간</th><th>받은 사람</th><th>시각</th></tr>' + (log.length ? log.map(l => `<tr><td>${esc(nm[l.board] || l.board)}</td><td>${esc(l.period)}</td><td>${l.n}</td><td>${new Date(l.at).toLocaleString()}</td></tr>`).join('') : '<tr><td colspan="4" class="muted">아직 없어요</td></tr>');
+});
+function rrList() {
+  const b = $('rrboard').value, T = RR.filter(r => r.board === b).sort((x, y) => x.rank_to - y.rank_to);
+  $('rrlist').innerHTML = '<tr><th>N위까지</th><th>보상</th><th></th></tr>' + (T.length ? '' : '<tr><td colspan="3" class="muted">보상 없음 (자동 지급 안 함)</td></tr>');
+  for (const t of T) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><input type="number" min="1" style="width:80px" value="${t.rank_to}" data-r></td><td class="rw">${rwHtml()}</td><td><button class="b warn">빼기</button></td>`;
+    rwSet(tr, t.reward);
+    tr.querySelector('[data-r]').onchange = e => t.rank_to = +e.target.value;
+    tr.querySelectorAll('[data-k]').forEach(i => i.onchange = () => t.reward = rwRead(tr));
+    tr.querySelector('button').onclick = () => { RR.splice(RR.indexOf(t), 1); rrList() };
+    $('rrlist').appendChild(tr);
+  }
+}
+$('rrboard').onchange = rrList;
+$('rradd').onclick = () => { const b = $('rrboard').value, mx = Math.max(0, ...RR.filter(r => r.board === b).map(r => r.rank_to)); RR.push({ board: b, rank_to: mx ? mx * 10 : 1, reward: { hints: 1 } }); rrList() };
+$('rrsave').onclick = run(async () => {
+  const b = $('rrboard').value, T = RR.filter(r => r.board === b);
+  if (T.some(t => !(t.rank_to >= 1) || !Object.keys(t.reward || {}).length)) return say('등급마다 N위와 보상을 넣어 주세요', true);
+  if (new Set(T.map(t => t.rank_to)).size !== T.length) return say('같은 N위가 두 개 있어요', true);
+  await rpc('admin_rank_rewards_put', { p_board: b, p_tiers: T.map(t => ({ rank_to: t.rank_to, reward: t.reward })) });
+  say('저장했어요'); rrLoad();
+});
+$('rrgive').onclick = run(async () => {
+  const b = $('rrboard').value;
+  if (!confirm('지난 기간(' + (b === 'daily' ? '어제' : '지난주') + ') 순위 보상을 지금 줄까요? 이미 준 기간이면 다시 안 줘요')) return;
+  const n = await rpc('admin_give_rank_rewards', { p_board: b });
+  say(n ? `${n}명에게 보냈어요` : '보낼 사람이 없거나 이미 줬어요'); rrLoad();
+});
+
+// ───────────── 월드 보스 ─────────────
+let WB_ID = null;
+function wbForm(t) {
+  WB_ID = t ? t.id : null;
+  if (!$('wbrw').children.length) $('wbrw').innerHTML = rwHtml();
+  $('wbname').value = t?.name || ''; $('wbhp').value = t?.max_hp || ''; $('wbdays').value = t?.days || 7; $('wbact').checked = t ? !!t.active : true; rwSet($('wbrw'), t?.reward);
+}
+const wbLoad = run(async () => {
+  wbForm(null);
+  const [T, R] = await Promise.all([rpc('admin_wb_templates'), rpc('admin_wb_recent')]);
+  $('wblist').innerHTML = '<tr><th>이름</th><th>체력</th><th>기간</th><th>보상</th><th>차례</th><th>마지막 등장</th><th></th></tr>' + (T.length ? '' : '<tr><td colspan="7" class="muted">없어요 · 아래에서 만들어 주세요</td></tr>');
+  for (const t of T) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><b>${esc(t.name)}</b></td><td>${(+t.max_hp).toLocaleString()}</td><td>${t.days}일</td><td>${rwTxt(t.reward)}</td><td>${t.active ? '<span class="ok">넣음</span>' : '<span class="muted">뺌</span>'}</td><td>${t.last_at ? new Date(t.last_at).toLocaleDateString() : '-'}</td>
+      <td><button class="b" data-a="e">고치기</button> <button class="b" data-a="s">지금 등장</button> <button class="b warn" data-a="x">지우기</button></td>`;
+    tr.querySelector('[data-a=e]').onclick = () => wbForm(t);
+    tr.querySelector('[data-a=s]').onclick = run(async () => { if (!confirm(t.name + ' 을(를) 지금 등장시킬까요? 살아 있는 보스는 끝나요')) return; await rpc('admin_wb_spawn', { p_template: t.id }); say('등장했어요'); wbLoad() });
+    tr.querySelector('[data-a=x]').onclick = run(async () => { if (!confirm('지울까요?')) return; await rpc('admin_wb_template_del', { p_id: t.id }); wbLoad() });
+    $('wblist').appendChild(tr);
+  }
+  const now = new Date();
+  $('wbrecent').innerHTML = '<tr><th>이름</th><th>체력</th><th>참가</th><th>기간</th><th>상태</th></tr>' + (R.length ? R.map(b => `<tr><td>${esc(b.name)}</td><td>${(+b.hp).toLocaleString()} / ${(+b.max_hp).toLocaleString()}</td><td>${b.players}명</td><td>${span(b.starts_at, b.ends_at)}</td><td>${b.killed_at ? '<span class="ok">처치</span>' : new Date(b.ends_at) > now ? '<span class="ok">진행 중</span>' : '<span class="muted">끝남</span>'}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">없어요</td></tr>');
+});
+$('wbnew').onclick = () => wbForm(null);
+$('wbsave').onclick = run(async () => {
+  if (!$('wbname').value.trim() || !(+$('wbhp').value > 0)) return say('이름과 체력을 넣어 주세요', true);
+  await rpc('admin_wb_template_put', { p_id: WB_ID, p_name: $('wbname').value.trim(), p_hp: +$('wbhp').value, p_reward: rwRead($('wbrw')), p_days: +$('wbdays').value || 7, p_active: $('wbact').checked });
+  say('저장했어요'); wbLoad();
+});
+$('wbspawn').onclick = run(async () => { if (!confirm('다음 차례 보스를 지금 등장시킬까요? 살아 있는 보스는 끝나요')) return; await rpc('admin_wb_spawn', {}); say('등장했어요'); wbLoad() });
+</script>
+</body>
+</html>

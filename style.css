@@ -1,0 +1,61 @@
+/* 로직 헌터 홈페이지 공통 (게임과 같은 색: 보라 바탕 · 연두 · 금색) */
+:root {
+  --bg: #120e1c;
+  --panel: #1c162a;
+  --line: #3a3058;
+  --text: #f0eaff;
+  --sub: #b9a9d6;
+  --dim: #8f83a8;
+  --lime: #c6f24e;
+  --gold: #ffd166;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  line-height: 1.7;
+  font-size: 16px;
+}
+a { color: var(--lime); }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+header.top {
+  border-bottom: 1px solid var(--line);
+  background: rgba(18, 14, 28, .92);
+  position: sticky; top: 0; z-index: 5;
+}
+header.top .wrap { display: flex; align-items: center; gap: 10px; height: 56px; }
+header.top img { width: 32px; height: 32px; border-radius: 8px; }
+header.top b { font-size: 18px; color: var(--gold); margin-right: auto; }
+header.top nav a { color: var(--sub); text-decoration: none; font-size: 14px; margin-left: 14px; }
+header.top nav a:hover, header.top nav a.on { color: var(--text); }
+.hero { text-align: center; padding: 48px 0 24px; }
+.hero img.icon { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 8px 30px rgba(198, 242, 78, .15); }
+.hero h1 { margin: 16px 0 4px; font-size: 34px; color: var(--gold); letter-spacing: -.5px; }
+.hero p { margin: 0; color: var(--sub); }
+.badge { display: inline-block; margin-top: 16px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--sub); font-size: 13px; }
+.shots { display: flex; gap: 14px; justify-content: center; margin: 28px 0; }
+.shots img { width: 46%; max-width: 280px; border-radius: 18px; border: 1px solid var(--line); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 8px 0 32px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.card h3 { margin: 0 0 6px; font-size: 16px; color: var(--lime); }
+.card p { margin: 0; color: var(--sub); font-size: 14px; }
+.doc { padding-top: 28px; padding-bottom: 48px; }
+.doc h1 { font-size: 26px; color: var(--gold); margin: 0 0 4px; }
+.doc .meta { color: var(--dim); font-size: 13px; margin-bottom: 24px; }
+.doc h2 { font-size: 18px; margin: 28px 0 8px; color: var(--lime); }
+.doc p, .doc li { color: #ddd5f0; }
+.doc ul { padding-left: 20px; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+th { background: var(--panel); color: var(--sub); font-weight: 600; }
+.note { background: var(--panel); border-left: 3px solid var(--lime); border-radius: 8px; padding: 12px 14px; margin: 14px 0; color: var(--sub); font-size: 14px; }
+.steps li { margin: 6px 0; }
+footer { border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; padding: 20px 0 32px; }
+footer a { color: var(--sub); margin-right: 12px; }
+@media (max-width: 480px) {
+  .hero h1 { font-size: 28px; }
+  header.top nav a { margin-left: 10px; font-size: 13px; }
+  table { font-size: 13px; }
+}
